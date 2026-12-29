@@ -1,0 +1,14 @@
+{
+  "record_id": "recXXXXXXXXXXXXXX",
+  "project_name": "Example Project",
+  "website_url": "https://www.example.org/",
+  "github_url": null,
+  "blog_feed_1": null,
+  "blog_feed_2": null,
+  "twitter_url": null,
+  "facebook_url": null,
+  "instagram_url": null,
+  "youtube_url": null,
+  "linkedin_url": null,
+  "linked_records": [["https://bsky.app/profile/example.org", "Bluesky"]]
+}

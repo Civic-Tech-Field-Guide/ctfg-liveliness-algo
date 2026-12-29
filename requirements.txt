@@ -1,0 +1,14 @@
+# How a project is judged now lives in its own package, published separately so
+# the method can be read and argued with without handing over the base it runs
+# against. Pinned to a commit: an algorithm that changes under a scheduled run
+# would rescore the directory without anyone deciding to.
+liveliness @ git+https://github.com/Civic-Tech-Field-Guide/liveliness@dae8de1817019cb468bf335cb5b6c1a727cfd9e6
+
+certifi==2026.11.20
+charset-normalizer==3.5.3
+feedparser==6.0.14
+idna==3.22
+requests==2.34.2
+sgmllib3k==1.0.0
+urllib3==2.8.1
+playwright==1.66.1

@@ -1,0 +1,17 @@
+.env
+*.local.json
+__pycache__/
+*.pyc
+.DS_Store
+.venv/
+backfill.log
+.backfill-state*
+.redo-state*
+
+# Run state for the adjudication pass, and the eval set. All of it is either a
+# copy of other people's web pages or a record of a particular machine's runs,
+# and this repository publishes the method rather than the material. The eval's
+# results stay in the repo, so what is committed is a measurement nobody can
+# recompute from here. eval/README.md carries the labelling in its place.
+adjudication/
+eval/adjudication-set.jsonl

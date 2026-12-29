@@ -1,0 +1,16 @@
+{
+  "record_id": "recXXXXXXXXXXXXXX",
+  "project_name": "Example Project",
+  "website_url": "https://www.example.org/",
+  "feed_urls": [
+    "https://www.example.org/blog",
+    "https://www.example.org/feed",
+    "https://www.example.org/feed.xml",
+    "https://www.example.org/rss.xml",
+    "https://www.example.org/blog/feed"
+  ],
+  "social_urls": [
+    ["Twitter/X", "https://twitter.com/example"],
+    ["Facebook", "https://www.facebook.com/example/"]
+  ]
+}

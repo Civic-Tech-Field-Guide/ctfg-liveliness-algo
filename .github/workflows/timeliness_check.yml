@@ -1,0 +1,103 @@
+name: Timeliness Check
+
+on:
+  schedule:
+    - cron: '0 9 * * *'  # every day at 09:00 UTC
+  workflow_dispatch:         # also allows manual trigger from GitHub UI
+
+permissions:
+  contents: read
+
+concurrency:
+  group: timeliness-check
+  cancel-in-progress: false  # wait for current run to finish, don't overlap
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 80      # above the step timeouts below added together, so a
+                             # stall fails its step and the email step still runs
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install dependencies
+        timeout-minutes: 10
+        run: pip install -r requirements.txt
+
+      # About one reachable project site in ten paints its text in the browser
+      # and serves a shell to a plain fetch, so those get re-read through
+      # chromium. Measured at roughly 5s a render and ~20 renders a batch, on
+      # top of a download of about half a minute here. The scorer falls back to
+      # recording such a page as unread if this step is removed or the browser
+      # cannot start, so the run does not depend on it.
+      - name: Install chromium for reading script-rendered pages
+        timeout-minutes: 10
+        run: python -m playwright install --with-deps chromium
+
+      - name: Run timeliness check
+        env:
+          AIRTABLE_PAT:    ${{ secrets.AIRTABLE_PAT }}
+          AIRTABLE_BASE_ID: ${{ secrets.AIRTABLE_BASE_ID }}
+          LINKS_API_TOKEN: ${{ secrets.LINKS_API_TOKEN }}
+          GITHUB_TOKEN:    ${{ secrets.GITHUB_TOKEN }}  # built-in ephemeral token; read-only per permissions block
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+        timeout-minutes: 50
+        run: python timeliness_check.py
+
+      # The pages the rules cannot settle are written to a queue file during the
+      # run. They are not uploaded anywhere. The queue holds copies of other
+      # people's pages, an artifact on a public repository is downloadable by
+      # anyone, and this repository publishes the method rather than the
+      # material. The reading pass reads its own queue from a local run instead.
+
+      # The scan runs the scoring rubric pinned in requirements.txt, and nothing
+      # else moves that pin. This compares it with the latest rubric and, when it
+      # is behind, emails the team on Mondays (or on a run started by hand) to
+      # ask whether to update. Being behind is a question, not a failure: the
+      # step fails only when it cannot compare or cannot send.
+      # continue-on-error: a GitHub or Resend failure here says nothing about
+      # the scan, so it must not set off the failure email below.
+      - name: Ask whether to move to the latest scoring rubric
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GITHUB_TOKEN:   ${{ secrets.GITHUB_TOKEN }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          SEND_NOW:       ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
+        run: python scripts/rubric_pin_check.py
+
+      # Any failure emails the team: a crash, records whose scoring raised, a
+      # rate-limit stop, or a stall (the timeouts on the steps above turn a stall
+      # into an ordinary failure, inside the job's time). A failed scheduled run otherwise only
+      # notifies whoever last edited this workflow, so a run can fail for days
+      # unseen. A missing key fails this step too, so the alert path can't go
+      # quiet without showing up as a red step.
+      - name: Email the team about the failure
+        if: failure()
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$RESEND_API_KEY" ]; then
+            echo "::error::RESEND_API_KEY is not set, so no failure email was sent"
+            exit 1
+          fi
+          python3 -c '
+          import json, os
+          print(json.dumps({
+            "from": "Civic Tech Field Guide <noreply@mail.civictech.guide>",
+            "to": ["info@civictech.guide"],
+            "subject": "Liveliness check failed",
+            "text": "The daily liveliness check failed or was stopped, so some or all projects were not scored today. The run log says which step failed and why.\n\nRun log: " + os.environ["RUN_URL"] + "\n",
+          }))' | curl -sS -f -m 20 -X POST https://api.resend.com/emails \
+            -H "Authorization: Bearer $RESEND_API_KEY" \
+            -H "Content-Type: application/json" --data @-
